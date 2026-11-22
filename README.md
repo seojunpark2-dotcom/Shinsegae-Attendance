@@ -4,12 +4,14 @@
 
 ## 다운로드
 
-- [APK v4.10.7 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v4.10.7/-.4.10.7.apk)
-- [ZIP v4.10.7 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/raw/refs/heads/new/releases/shinsegae-auto-attendance-v4.10.7.zip) — 브라우저가 APK를 차단할 때 사용
+- [APK v5.0.0 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.0/-.5.0.0.apk)
+- [ZIP v5.0.0 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.0/shinsegae-auto-attendance-v5.0.0.zip) — 브라우저가 APK를 차단할 때 사용
 
 저장소가 비공개인 경우 GitHub에 로그인한 상태에서 링크를 열어야 합니다. ZIP을 받은 경우 압축을 풀고 안의 APK를 설치하세요. 이후 앱 변경과 배포는 `new` 브랜치에서 진행하며, 새 버전을 게시한 뒤 이 다운로드 링크를 갱신합니다.
 
-`v4.10.7`은 시작 시 로그인된 마이페이지에서 전체 메뉴로 바로 이동하고, 자동 로그인 해제 상태를 확인해 로그아웃합니다. 화면이 준비되면 일부 대기를 건너뜁니다. 실제 기기 검증이 필요합니다.
+`v5.0.0`은 출석 후 지정 계정 로그인 설정을 제거하고 마지막 출석 계정의 로그인 상태를 유지합니다. 이전 종료 방식과 호환되지 않아 주 버전을 올렸습니다. Android `versionCode`는 `58`입니다. 2026-11-22에 소스 커밋 `a947288`에서 빌드했고, 기존 APK와의 서명 일치 및 GitHub 최신 릴리스에서 다시 내려받은 APK·ZIP·체크섬의 해시 일치를 확인했습니다. 실기기 검증은 남아 있습니다.
+
+APK SHA-256은 `af79ab84bd9d1f1047148c0b4534d1cc4cb237df071b15bf682835dcec6ae150`입니다. GitHub의 직접 다운로드 파일명은 `-.5.0.0.apk`이며 ZIP 내부에는 `신세계 자동 출석 - 5.0.0.apk`가 들어 있습니다.
 
 `v4.10.6`은 로그인 결과, 메뉴·캘린더 및 출석 결과 화면이 확인되면 남은 고정 대기를 건너뛰어 빠르게 진행합니다. 로그아웃과 직접 인증 대기는 유지합니다. 실제 기기 검증이 필요합니다.
 
