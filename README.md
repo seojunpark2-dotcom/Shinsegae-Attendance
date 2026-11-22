@@ -4,10 +4,14 @@
 
 ## 다운로드
 
-- [APK v5.0.0 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.0/-.5.0.0.apk)
-- [ZIP v5.0.0 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.0/shinsegae-auto-attendance-v5.0.0.zip) — 브라우저가 APK를 차단할 때 사용
+- [APK v5.0.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.1/-.5.0.1.apk)
+- [ZIP v5.0.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.1/shinsegae-auto-attendance-v5.0.1.zip) — 브라우저가 APK를 차단할 때 사용
 
 저장소가 비공개인 경우 GitHub에 로그인한 상태에서 링크를 열어야 합니다. ZIP을 받은 경우 압축을 풀고 안의 APK를 설치하세요. 이후 앱 변경과 배포는 `new` 브랜치에서 진행하며, 새 버전을 게시한 뒤 이 다운로드 링크를 갱신합니다.
+
+`v5.0.1`은 모든 계정에서 참여한 이벤트 목록의 맨 위 리워드 캘린더를 선택합니다. 목록이 그대로 남으면 해당 항목을 최대 세 번 다시 누르고, 상세 화면이 확인되면 출석을 이어갑니다. 2026-11-22에 소스 커밋 `60cad32`에서 빌드한 패치이며 Android `versionCode`는 `59`입니다. 기존 APK와의 서명 일치 및 게시한 APK·ZIP·체크섬의 재다운로드 해시 일치를 확인했습니다. 실기기 검증은 남아 있습니다.
+
+v5.0.1 APK SHA-256은 `d716d6c87b300f22264f4b358aae0a575e6cea60b64bcabfc185ca24f178ae17`입니다. 직접 다운로드 파일명은 `-.5.0.1.apk`이고 ZIP 내부 파일명은 `신세계 자동 출석 - 5.0.1.apk`입니다.
 
 `v5.0.0`은 출석 후 지정 계정 로그인 설정을 제거하고 마지막 출석 계정의 로그인 상태를 유지합니다. 이전 종료 방식과 호환되지 않아 주 버전을 올렸습니다. Android `versionCode`는 `58`입니다. 2026-11-22에 소스 커밋 `a947288`에서 빌드했고, 기존 APK와의 서명 일치 및 GitHub 최신 릴리스에서 다시 내려받은 APK·ZIP·체크섬의 해시 일치를 확인했습니다. 실기기 검증은 남아 있습니다.
 
