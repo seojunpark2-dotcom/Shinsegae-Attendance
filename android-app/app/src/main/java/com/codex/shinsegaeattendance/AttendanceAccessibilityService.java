@@ -89,11 +89,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private int loginBackAttempts;
     private List<LoginCredentials.Account> runAccounts = new ArrayList<>();
     private final List<String> accountResults = new ArrayList<>();
-    private LoginCredentials.Account finalAccount;
-    private boolean finalLoginPhase;
-    private boolean finalLogoutPhase;
-    private boolean finalLogoutClicked;
-    private String standaloneSuccessMessage;
     private int accountIndex;
     private int accountSuccessCount;
     private long accountStartedAt;
@@ -212,13 +207,8 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         try {
             runAccounts = LoginCredentials.readAccounts(this);
-            finalAccount = LoginCredentials.readFinalAccount(this);
-            finalLoginPhase = false;
-            finalLogoutPhase = false;
             initialLogoutPhase = false;
             initialAutoLoginTogglePending = false;
-            finalLogoutClicked = false;
-            standaloneSuccessMessage = null;
         } catch (Exception error) {
             Notifier.show(this, "자동 출석 실행 불가", "저장된 계정 정보를 읽지 못했습니다. 앱에서 계정 목록을 확인해주세요.");
             return;
@@ -250,7 +240,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 PowerManager.FULL_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
                 "ShinsegaeAttendance:Run");
         wakeLock.setReferenceCounted(false);
-        wakeLock.acquire(Math.max(3, (runAccounts.size() + (finalAccount == null ? 0 : 1)) * 3) * 60 * 1000L);
+        wakeLock.acquire(Math.max(3, runAccounts.size() * 3) * 60 * 1000L);
         running = true;
         runStartedAt = SystemClock.uptimeMillis();
         accountStartedAt = runStartedAt;
@@ -716,18 +706,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         // The user-provided screens show: calendar bottom-right menu -> all menu (scroll
         // to bottom) -> 설정 -> 환경설정 -> 로그아웃, then immediately begin
         // the next login flow without a separate logout verification pass.
-        if (finalLogoutPhase && finalLogoutClicked && findVisibleContains(root, "로그아웃") != null) {
-            AccessibilityNodeInfo confirm = findVisibleExact(root, "예");
-            if (confirm == null) confirm = findVisibleExact(root, "확인");
-            if (confirm != null) {
-                clickNodeOrCenter(confirm);
-                handler.postDelayed(() -> {
-                    if (running && finalLogoutPhase) finishAfterFinalLogout();
-                }, 350L);
-                return;
-            }
-        }
-        if (!finalLogoutPhase && accountLogoutClicked) {
+        if (accountLogoutClicked) {
             AccessibilityNodeInfo confirm = null;
             if (findVisibleContains(root, "로그아웃") != null) {
                 confirm = findVisibleExact(root, "예");
@@ -764,15 +743,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         boolean loginVisible = findVisibleExact(root, "로그인") != null;
         if (loginForm || loginPrompt || (loginVisible && findVisibleExact(root, "로그아웃") == null
                 && findVisibleExact(root, "환경설정") != null)) {
-            if (finalLogoutPhase) finishAfterFinalLogout();
-            else beginLoginForCurrentAccount();
+            beginLoginForCurrentAccount();
             return;
         }
-        if (finalLogoutPhase && finalLogoutClicked) {
-            finishAfterFinalLogout();
-            return;
-        }
-
         boolean settingsPage = findVisibleExact(root, "환경설정") != null
                 && findVisibleExact(root, "로그아웃") != null;
         boolean menuPage = findVisibleContains(root, "검색어를 입력하세요") != null
@@ -819,16 +792,10 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 return;
             }
             clickNodeOrCenter(logout);
-            if (finalLogoutPhase) {
-                finalLogoutClicked = true;
-                logoutAttempts = 0;
-                scheduleProcess(650L);
-            } else {
-                accountLogoutClicked = true;
-                accountLogoutConfirmed = false;
-                accountLogoutRetries = 0;
-                scheduleProcess(650L);
-            }
+            accountLogoutClicked = true;
+            accountLogoutConfirmed = false;
+            accountLogoutRetries = 0;
+            scheduleProcess(650L);
             return;
         }
 
@@ -1046,7 +1013,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         // My page (for example from yesterday's last account) needs logout.
         if (!loginAttemptedThisRun
                 && contains(root, "나의 신세계") && contains(root, "안녕하세요")) {
-            if (accountIndex == 0 && !finalLoginPhase) {
+            if (accountIndex == 0) {
                 initialLogoutPhase = true;
                 beginLogoutForNextAccount(true);
             } else fail("이전 계정의 로그인 상태가 남아 있습니다. 다음 계정은 시작하지 않았습니다.");
@@ -1126,7 +1093,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 fail("로그인 시도 후에도 로그인 화면이 다시 나타났습니다. 계정 정보나 추가 인증을 확인해주세요.");
                 return true;
             }
-            if (runAccounts.isEmpty() && !finalLoginPhase) {
+            if (runAccounts.isEmpty()) {
                 fail("신세계 앱 로그인이 필요하지만 저장된 계정이 없습니다. 앱에서 계정을 추가해주세요.");
                 return true;
             }
@@ -1151,10 +1118,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             boolean myPageVisible = contains(root, "나의 신세계")
                     && contains(root, "안녕하세요");
             if (fields == null && !prompt && (homeVisible || myPageVisible)) {
-                if (finalLoginPhase) {
-                    finishBatch(null);
-                    return true;
-                }
                 // Keep the post-login screen in place. Its bottom-right menu
                 // opens all-menu directly; going home first loses this control.
                 stage = STAGE_ATTENDANCE_MENU;
@@ -1196,9 +1159,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
 
         if (loginFieldsFilled) {
             // Setting the password often rebuilds the WebView. Find the
-            // enabled submit button. Attendance accounts also recheck that
-            // auto-login is off; the final account keeps the shown state.
-            if (!finalLoginPhase && ensureLoginAutoOff(root, true)) return true;
+            // enabled submit button. Recheck auto-login only for accounts
+            // that will be followed by another account.
+            if (accountIndex + 1 < runAccounts.size() && ensureLoginAutoOff(root, true)) return true;
             AccessibilityNodeInfo loginButton = findLoginButton(root, loginPasswordCenterY);
             if (loginButton != null) {
                 if (!loginButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -1223,8 +1186,8 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         }
 
         if (form) {
-            if (!finalLoginPhase && ensureLoginAutoOff(root, false)) return true;
-            LoginCredentials.Account account = finalLoginPhase ? finalAccount : runAccounts.get(accountIndex);
+            if (accountIndex + 1 < runAccounts.size() && ensureLoginAutoOff(root, false)) return true;
+            LoginCredentials.Account account = runAccounts.get(accountIndex);
             if (account == null || account.username.isEmpty() || account.password.isEmpty()) {
                 fail("저장된 로그인 정보가 비어 있습니다. 앱에서 다시 저장해주세요.");
                 return true;
@@ -1323,7 +1286,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         verificationCurtainSuspended = curtainView != null;
         removePrivacyCurtain();
         if (wakeLock != null) wakeLock.acquire(HUMAN_VERIFICATION_TIMEOUT_MS
-                + Math.max(3, (runAccounts.size() + (finalAccount == null ? 0 : 1)) * 3) * 60000L);
+                + Math.max(3, runAccounts.size() * 3) * 60000L);
     }
 
     private AccessibilityNodeInfo findRobotControl(AccessibilityNodeInfo root) {
@@ -1725,13 +1688,11 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 accountIndex++;
                 beginLogoutForNextAccount(true);
             } else {
-                beginFinalLoginOrFinish(true);
+                finishBatch(null);
             }
             return;
         }
-        standaloneSuccessMessage = message;
-        beginFinalLoginOrFinish(true);
-        return;
+        finishStandaloneSuccess(message);
     }
 
     private void finishStandaloneSuccess(String message) {
@@ -1749,23 +1710,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private void fail(String message) {
         if (!running) return;
         endHumanVerification();
-        if (finalLogoutPhase) {
-            if (runAccounts.isEmpty()) {
-                running = false;
-                handler.removeCallbacks(processRunnable);
-                handler.removeCallbacks(timeoutRunnable);
-                String result = "출석 후 로그아웃 실패: " + message;
-                getSharedPreferences(ScheduleManager.PREFS, MODE_PRIVATE).edit()
-                        .putString("last_result", result).putLong("last_result_at", System.currentTimeMillis()).apply();
-                Notifier.show(this, "로그아웃 결과 확인", result);
-                finishVisualRun();
-            } else finishBatch("출석 후 로그아웃 실패: " + message);
-            return;
-        }
-        if (finalLoginPhase) {
-            finishBatch("출석 후 로그인 실패: " + message);
-            return;
-        }
         if (!runAccounts.isEmpty()) {
             if (stage == STAGE_LOGOUT) {
                 finishBatch("계정 전환 중단: " + message);
@@ -1776,7 +1720,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 accountIndex++;
                 beginLogoutForNextAccount();
             } else {
-                beginFinalLoginOrFinish(false);
+                finishBatch(null);
             }
             return;
         }
@@ -1791,21 +1735,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         finishVisualRun();
     }
 
-    private void beginFinalLoginOrFinish(boolean fromCalendar) {
-        finalLogoutPhase = finalAccount == null;
-        finalLogoutClicked = false;
-        finalLoginPhase = finalAccount != null;
-        beginLogoutForNextAccount(fromCalendar);
-    }
-
-    private void finishAfterFinalLogout() {
-        if (runAccounts.isEmpty() && standaloneSuccessMessage != null) {
-            finishStandaloneSuccess(standaloneSuccessMessage + " · 로그아웃 요청");
-        } else {
-            finishBatch(null);
-        }
-    }
-
     private void finishBatch(String interruption) {
         running = false;
         handler.removeCallbacks(processRunnable);
@@ -1813,8 +1742,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         StringBuilder result = new StringBuilder();
         result.append(runAccounts.size()).append("개 계정 중 ")
                 .append(accountSuccessCount).append("개 출석 성공");
-        if (finalLogoutPhase && interruption == null) result.append(". 출석 후 로그아웃 요청");
-        if (finalLoginPhase && interruption == null) result.append(". 출석 후 지정 계정 로그인 완료");
         if (interruption != null) result.append(". ").append(interruption);
         for (String accountResult : accountResults) {
             if (accountResult.contains("실패")) result.append(". ").append(accountResult);
