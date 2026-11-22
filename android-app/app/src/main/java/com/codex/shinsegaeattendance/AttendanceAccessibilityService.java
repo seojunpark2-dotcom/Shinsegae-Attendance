@@ -46,6 +46,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private static final int STAGE_LOGOUT = 5;
     private static final int STAGE_OPEN_LOGIN = 6;
     private static final int STAGE_PARTICIPATED_EVENTS = 7;
+    private static final int STAGE_OPEN_CALENDAR = 8;
     private static final long ACCOUNT_TIMEOUT_MS = 120000L;
     private static final long HUMAN_VERIFICATION_TIMEOUT_MS = 10 * 60 * 1000L;
     private static AttendanceAccessibilityService instance;
@@ -317,6 +318,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             case STAGE_ATTENDANCE_MENU:
                 return "전체메뉴에서 참여한 이벤트 메뉴를 열지 못했습니다.";
             case STAGE_PARTICIPATED_EVENTS:
+            case STAGE_OPEN_CALENDAR:
                 return "참여한 이벤트 목록에서 리워드 캘린더를 열지 못했습니다.";
             case STAGE_DETAIL:
                 return "2분 동안 리워드 캘린더 상세 화면에서 참여 버튼을 찾지 못했습니다.";
@@ -488,9 +490,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             return;
         }
 
-        // The same calendar title is shown both on the wallet card and as the
-        // detail-page header. Once the card is opened, never click that title
-        // again; immediately scroll the detail page toward its apply button.
         if (stage == STAGE_RESULT) {
             // Faster result checks must not submit the attendance twice while
             // the server response is still loading.
@@ -502,18 +501,27 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             handleAttendanceEntry(root);
             return;
         }
-        if (stage == STAGE_DETAIL
-                && findVisibleAnyContains(root, "리워드 받으러 가기", "응모하러가기", "응모하러 가기") == null
-                && !contains(root, "이벤트 기간")) {
-            if (detailLoadAttempts++ < 10) {
+        if (stage == STAGE_OPEN_CALENDAR) {
+            if (isCalendarDetailReady(root)) {
+                stage = STAGE_DETAIL;
+            } else if (detailLoadAttempts++ < 10) {
+                // Retry only on the event list: the detail header uses the same title.
+                if (detailLoadAttempts % 3 == 0 && isParticipatedEventsList(root)) {
+                    AccessibilityNodeInfo calendar = findTopCalendar(root);
+                    if (calendar != null) {
+                        Rect bounds = new Rect();
+                        calendar.getBoundsInScreen(bounds);
+                        tapPixels(bounds.centerX(), bounds.centerY());
+                    }
+                }
                 scheduleProcess(400L);
+                return;
             } else {
                 fail("리워드 캘린더 상세 페이지가 열리지 않았습니다.");
+                return;
             }
-            return;
         }
         if (stage == STAGE_DETAIL) {
-            stage = STAGE_DETAIL;
             AccessibilityNodeInfo cta = findVisibleAnyContains(
                     root,
                     "리워드 받으러 가기",
@@ -586,9 +594,8 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                     || findVisibleExact(root, "나의 선택 점포") != null;
             return !menuVisible && findVisibleContains(root, "리워드 캘린더") != null;
         }
-        if (stage == STAGE_DETAIL) {
-            return findVisibleAnyContains(root, "리워드 받으러 가기", "응모하러가기", "응모하러 가기") != null
-                    || contains(root, "이벤트 기간");
+        if (stage == STAGE_OPEN_CALENDAR) {
+            return isCalendarDetailReady(root);
         }
         if (stage == STAGE_RESULT) {
             return contains(root, "오늘 참여 완료") || contains(root, "R 당첨")
@@ -638,10 +645,10 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             else scheduleProcess(SHORT_WAIT_MS);
             return;
         }
-        AccessibilityNodeInfo calendar = findVisibleContains(root, "리워드 캘린더");
+        AccessibilityNodeInfo calendar = findTopCalendar(root);
         if (calendar != null) {
             clickNodeOrCenter(calendar);
-            stage = STAGE_DETAIL;
+            stage = STAGE_OPEN_CALENDAR;
             detailAttempts = 0;
             detailLoadAttempts = 0;
             scheduleProcess(450L);
@@ -651,7 +658,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             fail("참여한 이벤트 목록에서 ‘리워드 캘린더’ 항목을 찾지 못했습니다.");
             return;
         }
-        boolean listVisible = findVisibleAnyContains(root, "참여한 이벤트", "참여한이벤트") != null;
+        boolean listVisible = isParticipatedEventsList(root);
         if (listVisible && SystemClock.uptimeMillis() - eventListOpenedAt > 1600L
                 && eventListScrolls < 6) {
             eventListScrolls++;
@@ -660,6 +667,23 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         } else {
             scheduleProcess(SHORT_WAIT_MS);
         }
+    }
+
+    private boolean isParticipatedEventsList(AccessibilityNodeInfo root) {
+        return (findVisibleExact(root, "참여한 이벤트") != null
+                || findVisibleExact(root, "참여한이벤트") != null)
+                && findVisibleContains(root, "검색어를 입력하세요") == null
+                && findVisibleExact(root, "나의 선택 점포") == null;
+    }
+
+    private boolean isCalendarDetailReady(AccessibilityNodeInfo root) {
+        return !isParticipatedEventsList(root)
+                && (findVisibleAnyContains(root, "리워드 받으러 가기", "응모하러가기", "응모하러 가기", "출석하기", "참여하기") != null
+                    || contains(root, "이벤트 기간"));
+    }
+
+    private AccessibilityNodeInfo findTopCalendar(AccessibilityNodeInfo root) {
+        return find(root, "리워드 캘린더", false, true, true);
     }
 
     private boolean handleAdvertisement(AccessibilityNodeInfo root) {
@@ -1622,9 +1646,16 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     }
 
     private AccessibilityNodeInfo find(AccessibilityNodeInfo root, String text, boolean exact, boolean visibleOnly) {
+        return find(root, text, exact, visibleOnly, false);
+    }
+
+    private AccessibilityNodeInfo find(AccessibilityNodeInfo root, String text, boolean exact,
+                                       boolean visibleOnly, boolean topmost) {
         ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
         queue.add(root);
         Rect bounds = new Rect();
+        AccessibilityNodeInfo topMatch = null;
+        int topY = Integer.MAX_VALUE;
         while (!queue.isEmpty()) {
             AccessibilityNodeInfo node = queue.removeFirst();
             CharSequence value = node.getText();
@@ -1634,14 +1665,20 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                     : value.toString().contains(text));
             if (match) {
                 node.getBoundsInScreen(bounds);
-                if (!visibleOnly || (node.isVisibleToUser() && bounds.width() > 0 && bounds.height() > 0)) return node;
+                if (!visibleOnly || (node.isVisibleToUser() && bounds.width() > 0 && bounds.height() > 0)) {
+                    if (!topmost) return node;
+                    if (bounds.centerY() < topY) {
+                        topMatch = node;
+                        topY = bounds.centerY();
+                    }
+                }
             }
             for (int i = 0; i < node.getChildCount(); i++) {
                 AccessibilityNodeInfo child = node.getChild(i);
                 if (child != null) queue.add(child);
             }
         }
-        return null;
+        return topMatch;
     }
 
     private void clickNodeOrCenter(AccessibilityNodeInfo node) {
