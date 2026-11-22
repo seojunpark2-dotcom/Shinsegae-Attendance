@@ -188,6 +188,10 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     }
 
     private void startAutomation(boolean manual) {
+        if (cleaningUpVisualRun) {
+            Notifier.show(this, "자동 출석", "이전 실행의 화면을 정리하고 있습니다.");
+            return;
+        }
         if (running) {
             if (awaitingHumanVerification) {
                 Notifier.vibrateVerification(this);
@@ -1732,7 +1736,11 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         finishStandaloneSuccess(message);
     }
 
+    private boolean linkSafetyAttendance;
+    private boolean cleaningUpVisualRun;
+
     private void finishStandaloneSuccess(String message) {
+        linkSafetyAttendance = true;
         running = false;
         handler.removeCallbacks(processRunnable);
         handler.removeCallbacks(timeoutRunnable);
@@ -1792,6 +1800,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 interruption == null && accountSuccessCount == runAccounts.size()
                         ? "모든 계정 출석 완료" : "계정별 출석 결과 확인",
                 message);
+        linkSafetyAttendance = interruption == null && accountSuccessCount == runAccounts.size();
         runAccounts = new ArrayList<>();
         finishVisualRun();
     }
@@ -1833,6 +1842,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     }
 
     private void finishVisualRun() {
+        cleaningUpVisualRun = true;
         // Dismiss Shinsegae's exact-title card in Recents, then remove only
         // our own MainActivity task before restoring the previous display state.
         recentScanAttempts = 0;
@@ -1950,11 +1960,20 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             if (!screenWasInteractive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 // Keep the curtain until Android has restored the original off state.
                 performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
-                handler.postDelayed(this::removePrivacyCurtain, 900L);
+                handler.postDelayed(this::completeVisualRun, 900L);
             } else {
-                removePrivacyCurtain();
+                completeVisualRun();
             }
         }, 600L);
+    }
+
+    private void completeVisualRun() {
+        removePrivacyCurtain();
+        cleaningUpVisualRun = false;
+        if (!linkSafetyAttendance) return;
+        linkSafetyAttendance = false;
+        sendBroadcast(new Intent("kr.co.safetyassistant.SHINSEGAE_ATTENDANCE_COMPLETE")
+                .setClassName("kr.co.safetyassistant", "kr.co.safetyassistant.LinkedAttendanceReceiver"));
     }
 
     private boolean isRestorablePackage(String packageName) {
