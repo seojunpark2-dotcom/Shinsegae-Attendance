@@ -4,10 +4,14 @@
 
 ## 다운로드
 
-- [APK v5.0.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.1/-.5.0.1.apk)
-- [ZIP v5.0.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.0.1/shinsegae-auto-attendance-v5.0.1.zip) — 브라우저가 APK를 차단할 때 사용
+- [APK v5.1.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.1/-.5.1.1.apk)
+- [ZIP v5.1.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.1/shinsegae-attendance-v5.1.1.zip) — 브라우저가 APK를 차단할 때 사용
 
 저장소가 비공개인 경우 GitHub에 로그인한 상태에서 링크를 열어야 합니다. ZIP을 받은 경우 압축을 풀고 안의 APK를 설치하세요. 이후 앱 변경과 배포는 `new` 브랜치에서 진행하며, 새 버전을 게시한 뒤 이 다운로드 링크를 갱신합니다.
+
+`v5.1.1`은 참여한 이벤트 목록에서 `진행중` 표시가 확인된 리워드 캘린더를 열고 출석을 이어갑니다. 종료되었거나 진행 여부를 확인할 수 없는 캘린더는 건너뜁니다. 2026-12-03에 소스 커밋 `4c0bffb`에서 빌드한 패치이며 Android `versionCode`는 `61`입니다. 릴리스 빌드와 린트, 캘린더 선택 모의 검증 9건, 이전 APK와의 서명 일치, 최신 릴리스 APK·ZIP·체크섬의 재다운로드 해시 일치를 확인했습니다. 실제 신세계 앱 화면에서의 동작은 실기기 검증이 남아 있습니다.
+
+v5.1.1 APK SHA-256은 `abe609504da569eaeab59c0d51724455a9371f15785126aff03ea17f17ec3f32`입니다. GitHub가 직접 다운로드 파일명을 `-.5.1.1.apk`로 정규화했으며, ZIP 내부 파일명은 `신세계 자동 출석 - 5.1.1.apk`입니다.
 
 `v5.0.1`은 모든 계정에서 참여한 이벤트 목록의 맨 위 리워드 캘린더를 선택합니다. 목록이 그대로 남으면 해당 항목을 최대 세 번 다시 누르고, 상세 화면이 확인되면 출석을 이어갑니다. 2026-11-22에 소스 커밋 `60cad32`에서 빌드한 패치이며 Android `versionCode`는 `59`입니다. 기존 APK와의 서명 일치 및 게시한 APK·ZIP·체크섬의 재다운로드 해시 일치를 확인했습니다. 실기기 검증은 남아 있습니다.
 
