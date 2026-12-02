@@ -4,7 +4,7 @@
 
 ## 다운로드
 
-- [APK v5.1.0 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.0/shinsegae-attendance-5.1.0.apk)
+- [APK v5.1.1 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.1/-.5.1.1.apk)
 - [ZIP v5.1.0 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.0/shinsegae-attendance-5.1.0.zip) — 브라우저가 APK를 차단할 때 사용
 
 저장소가 비공개인 경우 GitHub에 로그인한 상태에서 링크를 열어야 합니다. ZIP을 받은 경우 압축을 풀고 안의 APK를 설치하세요. 이후 앱 변경과 배포는 `new` 브랜치에서 진행하며, 새 버전을 게시한 뒤 이 다운로드 링크를 갱신합니다.
