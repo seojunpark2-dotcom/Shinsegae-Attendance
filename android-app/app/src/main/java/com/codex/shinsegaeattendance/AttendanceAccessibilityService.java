@@ -27,6 +27,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +49,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private static final int STAGE_OPEN_LOGIN = 6;
     private static final int STAGE_PARTICIPATED_EVENTS = 7;
     private static final int STAGE_OPEN_CALENDAR = 8;
+    private static final int STAGE_DATED_RESULT = 9;
     private static final long ACCOUNT_TIMEOUT_MS = 120000L;
     private static final long HUMAN_VERIFICATION_TIMEOUT_MS = 10 * 60 * 1000L;
     private static AttendanceAccessibilityService instance;
@@ -327,6 +330,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             case STAGE_DETAIL:
                 return "2분 동안 리워드 캘린더 상세 화면에서 참여 버튼을 찾지 못했습니다.";
             case STAGE_RESULT:
+            case STAGE_DATED_RESULT:
                 return "참여 버튼을 누른 뒤 2분 안에 완료 표시를 확인하지 못했습니다. 신세계 앱에서 실제 출석 여부를 확인해주세요.";
             default:
                 return "2분 동안 신세계 앱 첫 화면에서 출석 절차를 시작하지 못했습니다. 앱 화면이나 로그인 상태를 확인해주세요.";
@@ -482,6 +486,10 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             succeed("오늘 출석이 완료되었습니다.");
             return;
         }
+        if ((stage == STAGE_DETAIL || stage == STAGE_RESULT || stage == STAGE_DATED_RESULT)
+                && handleDatedCalendar(root)) {
+            return;
+        }
         if (contains(root, "나의 출석 현황") && contains(root, "누적 출석")) {
             succeed("출석 캘린더가 확인되었습니다. 오늘 출석이 완료되었거나 이미 처리된 상태입니다.");
             return;
@@ -494,7 +502,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             return;
         }
 
-        if (stage == STAGE_RESULT) {
+        if (stage == STAGE_RESULT || stage == STAGE_DATED_RESULT) {
             // Faster result checks must not submit the attendance twice while
             // the server response is still loading.
             scheduleProcess(SHORT_WAIT_MS);
@@ -511,7 +519,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             } else if (detailLoadAttempts++ < 10) {
                 // Retry only on the event list: the detail header uses the same title.
                 if (detailLoadAttempts % 3 == 0 && isParticipatedEventsList(root)) {
-                    AccessibilityNodeInfo calendar = findTopCalendar(root);
+                    AccessibilityNodeInfo calendar = findActiveCalendar(root);
                     if (calendar != null) {
                         Rect bounds = new Rect();
                         calendar.getBoundsInScreen(bounds);
@@ -529,6 +537,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo cta = findVisibleAnyContains(
                     root,
                     "리워드 받으러 가기",
+                    "혜택 받으러 가기",
                     "응모하러가기",
                     "응모하러 가기",
                     "출석하기",
@@ -596,7 +605,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         if (stage == STAGE_PARTICIPATED_EVENTS) {
             boolean menuVisible = findVisibleContains(root, "검색어를 입력하세요") != null
                     || findVisibleExact(root, "나의 선택 점포") != null;
-            return !menuVisible && findVisibleContains(root, "리워드 캘린더") != null;
+            return !menuVisible && isParticipatedEventsList(root);
         }
         if (stage == STAGE_OPEN_CALENDAR) {
             return isCalendarDetailReady(root);
@@ -649,9 +658,11 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             else scheduleProcess(SHORT_WAIT_MS);
             return;
         }
-        AccessibilityNodeInfo calendar = findTopCalendar(root);
+        AccessibilityNodeInfo calendar = findActiveCalendar(root);
         if (calendar != null) {
-            clickNodeOrCenter(calendar);
+            Rect bounds = new Rect();
+            calendar.getBoundsInScreen(bounds);
+            tapPixels(bounds.centerX(), bounds.centerY());
             stage = STAGE_OPEN_CALENDAR;
             detailAttempts = 0;
             detailLoadAttempts = 0;
@@ -659,7 +670,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             return;
         }
         if (++eventListAttempts > 40) {
-            fail("참여한 이벤트 목록에서 ‘리워드 캘린더’ 항목을 찾지 못했습니다.");
+            fail("참여한 이벤트 목록에서 진행 중인 리워드 캘린더를 찾지 못했습니다.");
             return;
         }
         boolean listVisible = isParticipatedEventsList(root);
@@ -682,12 +693,104 @@ public class AttendanceAccessibilityService extends AccessibilityService {
 
     private boolean isCalendarDetailReady(AccessibilityNodeInfo root) {
         return !isParticipatedEventsList(root)
-                && (findVisibleAnyContains(root, "리워드 받으러 가기", "응모하러가기", "응모하러 가기", "출석하기", "참여하기") != null
+                && (findVisibleAnyContains(root, "리워드 받으러 가기", "혜택 받으러 가기", "응모하러가기", "응모하러 가기", "출석하기", "참여하기") != null
                     || contains(root, "이벤트 기간"));
     }
 
-    private AccessibilityNodeInfo findTopCalendar(AccessibilityNodeInfo root) {
-        return find(root, "리워드 캘린더", false, true, true);
+    private AccessibilityNodeInfo findActiveCalendar(AccessibilityNodeInfo root) {
+        if (!isParticipatedEventsList(root)) return null;
+        ArrayDeque<AccessibilityNodeInfo> nodes = new ArrayDeque<>();
+        nodes.add(root);
+        Rect bounds = new Rect();
+        LocalDate today = attendanceDate();
+        while (!nodes.isEmpty()) {
+            AccessibilityNodeInfo node = nodes.removeFirst();
+            if (node.isVisibleToUser() && CalendarEvent.isTitle(eventLabel(node))) {
+                node.getBoundsInScreen(bounds);
+                if (bounds.width() > 0 && bounds.height() > 0 && hasActiveCalendarStatus(node, root, today)) {
+                    return node;
+                }
+            }
+            addChildren(nodes, node);
+        }
+        return null;
+    }
+
+    private boolean hasActiveCalendarStatus(AccessibilityNodeInfo title, AccessibilityNodeInfo root, LocalDate today) {
+        boolean activeOnTitle = eventLabel(title).contains("진행중");
+        for (AccessibilityNodeInfo card = title; card != null && !card.equals(root) && !card.isScrollable();
+                card = card.getParent()) {
+            // Stop before a shared container can associate one card's status with another title.
+            ArrayDeque<AccessibilityNodeInfo> nodes = new ArrayDeque<>();
+            nodes.add(card);
+            boolean activeInCard = false;
+            boolean endedInCard = false;
+            boolean multipleCalendars = false;
+            boolean inDateRange = false;
+            while (!nodes.isEmpty()) {
+                AccessibilityNodeInfo node = nodes.removeFirst();
+                String label = eventLabel(node);
+                if (!node.equals(title) && CalendarEvent.isTitle(label)) {
+                    multipleCalendars = true;
+                    break;
+                }
+                if (node.isVisibleToUser()) {
+                    inDateRange |= CalendarEvent.isActive(false, false, label, today);
+                    boolean titleNode = node.equals(title);
+                    activeInCard |= titleNode ? label.contains("진행중")
+                            : card.equals(node.getParent())
+                                    && (label.equals("진행중") || label.equals("이벤트진행중"));
+                    endedInCard |= label.equals("종료") || label.equals("마감")
+                            || label.equals("종료됨") || label.equals("이벤트종료")
+                            || label.contains("종료된") || label.contains("마감된")
+                            || (titleNode && (label.contains("종료") || label.contains("마감")));
+                }
+                addChildren(nodes, node);
+            }
+            if (multipleCalendars) break;
+            if (endedInCard) return false;
+            // Separate badges are trusted only inside an identifiable event card.
+            AccessibilityNodeInfo parent = card.getParent();
+            if ((card.isClickable() && !card.equals(title))
+                    || (parent != null && parent.isScrollable())) {
+                return activeInCard || inDateRange;
+            }
+        }
+        return activeOnTitle;
+    }
+
+    private static LocalDate attendanceDate() {
+        return LocalDate.now(ZoneId.of("Asia/Seoul"));
+    }
+
+    private boolean handleDatedCalendar(AccessibilityNodeInfo root) {
+        if (findVisibleContains(root, "경품 응모 현황/출석 캘린더") == null) return false;
+        LocalDate today = attendanceDate();
+        String date = today.getMonthValue() + "월 " + today.getDayOfMonth() + "일";
+        if (findVisibleExact(root, date + " 출석 완료") != null) {
+            succeed("오늘 출석이 완료되었습니다.");
+            return true;
+        }
+        AccessibilityNodeInfo dateButton = findVisibleExact(root, date);
+        if (dateButton != null && stage != STAGE_DATED_RESULT) {
+            stage = STAGE_DATED_RESULT;
+            clickNodeOrCenter(dateButton);
+        }
+        scheduleProcess(RESULT_WAIT_MS);
+        return true;
+    }
+
+    private static String eventLabel(AccessibilityNodeInfo node) {
+        CharSequence text = node.getText();
+        if (TextUtils.isEmpty(text)) text = node.getContentDescription();
+        return text == null ? "" : text.toString().replaceAll("[\\s\\u00a0]+", "");
+    }
+
+    private static void addChildren(ArrayDeque<AccessibilityNodeInfo> nodes, AccessibilityNodeInfo parent) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            AccessibilityNodeInfo child = parent.getChild(i);
+            if (child != null) nodes.add(child);
+        }
     }
 
     private boolean handleAdvertisement(AccessibilityNodeInfo root) {
@@ -961,6 +1064,13 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     }
 
     private void openCalendarMenu(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo homeTab = findVisibleExact(root, "온라인쇼핑");
+        if (homeTab != null && findVisibleExact(root, "백화점") != null) {
+            Rect bounds = new Rect();
+            homeTab.getBoundsInScreen(bounds);
+            tapPixels(Math.round(getResources().getDisplayMetrics().widthPixels * 0.08f), bounds.centerY());
+            return;
+        }
         AccessibilityNodeInfo menu = findVisibleAnyContains(root, "전체메뉴", "전체 메뉴");
         if (menu == null) menu = findVisibleExact(root, "메뉴");
         if (menu != null) {
@@ -1650,16 +1760,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     }
 
     private AccessibilityNodeInfo find(AccessibilityNodeInfo root, String text, boolean exact, boolean visibleOnly) {
-        return find(root, text, exact, visibleOnly, false);
-    }
-
-    private AccessibilityNodeInfo find(AccessibilityNodeInfo root, String text, boolean exact,
-                                       boolean visibleOnly, boolean topmost) {
         ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
         queue.add(root);
         Rect bounds = new Rect();
-        AccessibilityNodeInfo topMatch = null;
-        int topY = Integer.MAX_VALUE;
         while (!queue.isEmpty()) {
             AccessibilityNodeInfo node = queue.removeFirst();
             CharSequence value = node.getText();
@@ -1670,19 +1773,12 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             if (match) {
                 node.getBoundsInScreen(bounds);
                 if (!visibleOnly || (node.isVisibleToUser() && bounds.width() > 0 && bounds.height() > 0)) {
-                    if (!topmost) return node;
-                    if (bounds.centerY() < topY) {
-                        topMatch = node;
-                        topY = bounds.centerY();
-                    }
+                    return node;
                 }
             }
-            for (int i = 0; i < node.getChildCount(); i++) {
-                AccessibilityNodeInfo child = node.getChild(i);
-                if (child != null) queue.add(child);
-            }
+            addChildren(queue, node);
         }
-        return topMatch;
+        return null;
     }
 
     private void clickNodeOrCenter(AccessibilityNodeInfo node) {
