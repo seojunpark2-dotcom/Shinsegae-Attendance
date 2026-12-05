@@ -4,10 +4,12 @@
 
 ## 다운로드
 
-- [APK v5.1.4 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.4/shinsegae-attendance-v5.1.4.apk)
-- [ZIP v5.1.4 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.4/shinsegae-attendance-v5.1.4.zip) — 브라우저가 APK를 차단할 때 사용
+- [APK v5.1.5 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.5/shinsegae-attendance-v5.1.5.apk)
+- [ZIP v5.1.5 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.5/shinsegae-attendance-v5.1.5.zip) — 브라우저가 APK를 차단할 때 사용
 
 저장소가 비공개인 경우 GitHub에 로그인한 상태에서 링크를 열어야 합니다. ZIP을 받은 경우 압축을 풀고 안의 APK를 설치하세요. 이후 앱 변경과 배포는 `new` 브랜치에서 진행하며, 새 버전을 게시한 뒤 이 다운로드 링크를 갱신합니다.
+
+v5.1.5는 출석판 진입 즉시 오른쪽 아래 줄 세 개를 눌러 전체 메뉴로 이동합니다. 출석판에서는 스크롤하지 않습니다. Android versionCode는 65입니다.
 
 v5.1.4는 출석판에서 오늘 날짜까지 스크롤하고, 다음 계정이 있으면 오른쪽 아래 전체 메뉴 버튼을 직접 눌러 열린 화면을 확인합니다. Android versionCode는 64입니다.
 

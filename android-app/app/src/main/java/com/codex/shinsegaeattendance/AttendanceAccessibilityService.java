@@ -39,7 +39,6 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private static final long STARTUP_WAIT_MS = 300L;
     private static final long FOREGROUND_TIMEOUT_MS = 12000L;
     private static final long SHORT_WAIT_MS = 300L;
-    private static final long RESULT_WAIT_MS = 400L;
     private static final int STAGE_HOME = 0;
     private static final int STAGE_ATTENDANCE_MENU = 1;
     private static final int STAGE_DETAIL = 2;
@@ -49,7 +48,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private static final int STAGE_OPEN_LOGIN = 6;
     private static final int STAGE_PARTICIPATED_EVENTS = 7;
     private static final int STAGE_OPEN_CALENDAR = 8;
-    private static final int STAGE_DATED_RESULT = 9;
+    private static final int STAGE_CALENDAR_MENU = 9;
     private static final long ACCOUNT_TIMEOUT_MS = 120000L;
     private static final long HUMAN_VERIFICATION_TIMEOUT_MS = 10 * 60 * 1000L;
     private static AttendanceAccessibilityService instance;
@@ -67,7 +66,8 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private int eventListScrolls;
     private long eventListOpenedAt;
     private int detailAttempts;
-    private int calendarDateScrolls;
+    private int calendarMenuChecks;
+    private boolean calendarAttendanceConfirmed;
     private int detailLoadAttempts;
     private boolean targetLaunchRequested;
     private long targetLaunchedAt;
@@ -330,8 +330,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                 return "참여한 이벤트 목록에서 리워드 캘린더를 열지 못했습니다.";
             case STAGE_DETAIL:
                 return "2분 동안 리워드 캘린더 상세 화면에서 참여 버튼을 찾지 못했습니다.";
+            case STAGE_CALENDAR_MENU:
+                return "출석판에서 전체 메뉴 화면이 열리지 않았습니다.";
             case STAGE_RESULT:
-            case STAGE_DATED_RESULT:
                 return "참여 버튼을 누른 뒤 2분 안에 완료 표시를 확인하지 못했습니다. 신세계 앱에서 실제 출석 여부를 확인해주세요.";
             default:
                 return "2분 동안 신세계 앱 첫 화면에서 출석 절차를 시작하지 못했습니다. 앱 화면이나 로그인 상태를 확인해주세요.";
@@ -478,17 +479,18 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             handleLogout(root);
             return;
         }
+        if (stage == STAGE_CALENDAR_MENU) {
+            handleCalendarMenu(root);
+            return;
+        }
         if (handleLogin(root)) return;
         if (stage == STAGE_OPEN_LOGIN) {
             handleOpenLogin(root);
             return;
         }
+        if (stage == STAGE_RESULT && openMenuFromDatedCalendar(root)) return;
         if (contains(root, "오늘 참여 완료") || contains(root, "R 당첨")) {
             succeed("오늘 출석이 완료되었습니다.");
-            return;
-        }
-        if ((stage == STAGE_DETAIL || stage == STAGE_RESULT || stage == STAGE_DATED_RESULT)
-                && handleDatedCalendar(root)) {
             return;
         }
         if (contains(root, "나의 출석 현황") && contains(root, "누적 출석")) {
@@ -503,7 +505,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             return;
         }
 
-        if (stage == STAGE_RESULT || stage == STAGE_DATED_RESULT) {
+        if (stage == STAGE_RESULT) {
             // Faster result checks must not submit the attendance twice while
             // the server response is still loading.
             scheduleProcess(SHORT_WAIT_MS);
@@ -545,10 +547,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                     "참여하기"
             );
             if (cta != null) {
-                calendarDateScrolls = 0;
                 stage = STAGE_RESULT;
                 clickNodeOrCenter(cta);
-                scheduleProcess(RESULT_WAIT_MS);
+                scheduleProcess(0L);
             } else if (detailAttempts == 0) {
                 // The CTA sits just below the first viewport. Move the page
                 // only once and only a short distance so we never pass it.
@@ -613,7 +614,8 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             return isCalendarDetailReady(root);
         }
         if (stage == STAGE_RESULT) {
-            return contains(root, "오늘 참여 완료") || contains(root, "R 당첨")
+            return findVisibleContains(root, "경품 응모 현황/출석 캘린더") != null
+                    || contains(root, "오늘 참여 완료") || contains(root, "R 당첨")
                     || (contains(root, "나의 출석 현황") && contains(root, "누적 출석"));
         }
         return false;
@@ -765,26 +767,31 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         return LocalDate.now(ZoneId.of("Asia/Seoul"));
     }
 
-    private boolean handleDatedCalendar(AccessibilityNodeInfo root) {
+    private boolean openMenuFromDatedCalendar(AccessibilityNodeInfo root) {
         if (findVisibleContains(root, "경품 응모 현황/출석 캘린더") == null) return false;
         LocalDate today = attendanceDate();
         String date = today.getMonthValue() + "월 " + today.getDayOfMonth() + "일";
-        if (findVisibleExact(root, date + " 출석 완료") != null) {
-            succeed("오늘 출석이 완료되었습니다.");
-            return true;
-        }
-        AccessibilityNodeInfo dateButton = findVisibleExact(root, date);
-        if (dateButton != null && stage != STAGE_DATED_RESULT) {
-            stage = STAGE_DATED_RESULT;
-            clickNodeOrCenter(dateButton);
-        } else if (dateButton == null && stage == STAGE_RESULT && calendarDateScrolls < 3) {
-            calendarDateScrolls++;
-            swipe(0.50f, 0.79f, 0.50f, 0.49f, 350L);
-            scheduleProcess(650L);
-            return true;
-        }
-        scheduleProcess(RESULT_WAIT_MS);
+        calendarAttendanceConfirmed = findVisibleExact(root, date + " 출석 완료") != null;
+        calendarMenuChecks = 0;
+        stage = STAGE_CALENDAR_MENU;
+        handleCalendarMenu(root);
         return true;
+    }
+
+    private void handleCalendarMenu(AccessibilityNodeInfo root) {
+        if (findVisibleContains(root, "검색어를 입력하세요") != null
+                || findVisibleExact(root, "나의 선택 점포") != null) {
+            stage = STAGE_RESULT;
+            if (calendarAttendanceConfirmed) succeed("오늘 출석이 완료되었습니다.");
+            else fail("출석판에 진입했으나 오늘 출석 완료 표시는 확인되지 않았습니다.");
+            return;
+        }
+        if (calendarMenuChecks >= 9) {
+            fail("출석판 오른쪽 아래 버튼을 눌렀지만 전체 메뉴 화면이 열리지 않았습니다.");
+            return;
+        }
+        if (calendarMenuChecks++ % 3 == 0) openCalendarMenu(root);
+        scheduleProcess(500L);
     }
 
     private static String eventLabel(AccessibilityNodeInfo node) {
@@ -1074,7 +1081,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         swipe(0.50f, 0.84f, 0.50f, 0.24f, 90L);
     }
 
-    private void openCalendarMenu(AccessibilityNodeInfo root) {
+    private boolean tapNativeCalendarMenu(AccessibilityNodeInfo root) {
         // The native bottom bar exposes a view ID even when the icon has no label.
         for (AccessibilityNodeInfo button :
                 root.findAccessibilityNodeInfosByViewId("com.F1.ShinSG:id/ivFBMenu")) {
@@ -1082,10 +1089,14 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             button.getBoundsInScreen(bounds);
             if (button.isVisibleToUser() && !bounds.isEmpty()) {
                 tapPixels(bounds.centerX(), bounds.centerY());
-                return;
+                return true;
             }
         }
+        return false;
+    }
 
+    private void openCalendarMenu(AccessibilityNodeInfo root) {
+        if (tapNativeCalendarMenu(root)) return;
         AccessibilityNodeInfo homeTab = findVisibleExact(root, "온라인쇼핑");
         if (homeTab != null && findVisibleExact(root, "백화점") != null) {
             Rect bounds = new Rect();
@@ -1874,7 +1885,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         if (!running) return;
         endHumanVerification();
         if (!runAccounts.isEmpty()) {
-            if (stage == STAGE_LOGOUT) {
+            if (stage == STAGE_LOGOUT || stage == STAGE_CALENDAR_MENU) {
                 finishBatch("계정 전환 중단: " + message);
                 return;
             }
