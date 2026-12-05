@@ -67,6 +67,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private int eventListScrolls;
     private long eventListOpenedAt;
     private int detailAttempts;
+    private int calendarDateScrolls;
     private int detailLoadAttempts;
     private boolean targetLaunchRequested;
     private long targetLaunchedAt;
@@ -544,6 +545,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
                     "참여하기"
             );
             if (cta != null) {
+                calendarDateScrolls = 0;
                 stage = STAGE_RESULT;
                 clickNodeOrCenter(cta);
                 scheduleProcess(RESULT_WAIT_MS);
@@ -775,6 +777,11 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         if (dateButton != null && stage != STAGE_DATED_RESULT) {
             stage = STAGE_DATED_RESULT;
             clickNodeOrCenter(dateButton);
+        } else if (dateButton == null && stage == STAGE_RESULT && calendarDateScrolls < 3) {
+            calendarDateScrolls++;
+            swipe(0.50f, 0.79f, 0.50f, 0.49f, 350L);
+            scheduleProcess(650L);
+            return true;
         }
         scheduleProcess(RESULT_WAIT_MS);
         return true;
@@ -884,14 +891,18 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         boolean mainPage = contains(root, "MY SHINSEGAE")
                 || (contains(root, "온라인쇼핑") && contains(root, "백화점"));
         if (logoutStep == 6 && !settingsPage && !menuPage) {
-            openCalendarMenu(root);
-            logoutStep = 2;
-            scheduleProcess(450L);
+            if (logoutAttempts >= 9) {
+                fail("출석판 오른쪽 아래 버튼을 눌렀지만 전체 메뉴 화면이 열리지 않았습니다.");
+                return;
+            }
+            if (logoutAttempts++ % 3 == 0) openCalendarMenu(root);
+            scheduleProcess(500L);
             return;
         }
         if (settingsPage) {
             logoutStep = 4;
         } else if (logoutStep == 6 && menuPage) {
+            logoutAttempts = 0;
             logoutStep = 2;
         } else if (logoutStep == 0) {
             if (menuPage) logoutStep = 2;
@@ -1067,8 +1078,10 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         // The native bottom bar exposes a view ID even when the icon has no label.
         for (AccessibilityNodeInfo button :
                 root.findAccessibilityNodeInfosByViewId("com.F1.ShinSG:id/ivFBMenu")) {
-            if (button.isVisibleToUser()) {
-                clickNodeOrCenter(button);
+            Rect bounds = new Rect();
+            button.getBoundsInScreen(bounds);
+            if (button.isVisibleToUser() && !bounds.isEmpty()) {
+                tapPixels(bounds.centerX(), bounds.centerY());
                 return;
             }
         }
