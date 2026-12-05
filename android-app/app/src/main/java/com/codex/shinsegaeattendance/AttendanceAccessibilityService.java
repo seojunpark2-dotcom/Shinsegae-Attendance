@@ -1064,6 +1064,15 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     }
 
     private void openCalendarMenu(AccessibilityNodeInfo root) {
+        // The native bottom bar exposes a view ID even when the icon has no label.
+        for (AccessibilityNodeInfo button :
+                root.findAccessibilityNodeInfosByViewId("com.F1.ShinSG:id/ivFBMenu")) {
+            if (button.isVisibleToUser()) {
+                clickNodeOrCenter(button);
+                return;
+            }
+        }
+
         AccessibilityNodeInfo homeTab = findVisibleExact(root, "온라인쇼핑");
         if (homeTab != null && findVisibleExact(root, "백화점") != null) {
             Rect bounds = new Rect();

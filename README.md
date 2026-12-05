@@ -4,10 +4,12 @@
 
 ## 다운로드
 
-- [APK v5.1.2 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.2/shinsegae-attendance-v5.1.2.apk)
-- [ZIP v5.1.2 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.2/shinsegae-attendance-v5.1.2.zip) — 브라우저가 APK를 차단할 때 사용
+- [APK v5.1.3 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.3/shinsegae-attendance-v5.1.3.apk)
+- [ZIP v5.1.3 바로 다운로드](https://github.com/seojunpark2-dotcom/Shinsegae-Attendance/releases/download/v5.1.3/shinsegae-attendance-v5.1.3.zip) — 브라우저가 APK를 차단할 때 사용
 
 저장소가 비공개인 경우 GitHub에 로그인한 상태에서 링크를 열어야 합니다. ZIP을 받은 경우 압축을 풀고 안의 APK를 설치하세요. 이후 앱 변경과 배포는 `new` 브랜치에서 진행하며, 새 버전을 게시한 뒤 이 다운로드 링크를 갱신합니다.
+
+v5.1.3은 출석판의 오른쪽 아래 전체 메뉴 버튼을 찾아 다음 계정으로 전환합니다. Android versionCode는 63입니다.
 
 `v5.1.2`는 참여한 이벤트에서 제목에 `캘린더`가 들어 있고 진행 상태나 기간이 확인되는 카드를 엽니다. 종료된 카드는 건너뜁니다. 12월 어드벤트 캘린더에서는 `혜택 받으러 가기`를 열고 오늘 날짜의 출석 표시를 확인합니다. Android `versionCode`는 `62`입니다.
 
