@@ -67,6 +67,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
     private long eventListOpenedAt;
     private int detailAttempts;
     private int calendarMenuChecks;
+    private int calendarAttendanceChecks;
+    private boolean calendarAttendanceSubmitted;
+    private boolean calendarReturningToTop;
     private boolean calendarAttendanceConfirmed;
     private int detailLoadAttempts;
     private boolean targetLaunchRequested;
@@ -480,7 +483,8 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             return;
         }
         if (stage == STAGE_CALENDAR_MENU) {
-            handleCalendarMenu(root);
+            if (calendarReturningToTop) handleCalendarMenu(root);
+            else checkCalendarAttendance(root);
             return;
         }
         if (handleLogin(root)) return;
@@ -488,7 +492,7 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             handleOpenLogin(root);
             return;
         }
-        if (stage == STAGE_RESULT && openMenuFromDatedCalendar(root)) return;
+        if (stage == STAGE_RESULT && startDatedCalendar(root)) return;
         if (contains(root, "오늘 참여 완료") || contains(root, "R 당첨")) {
             succeed("오늘 출석이 완료되었습니다.");
             return;
@@ -767,15 +771,53 @@ public class AttendanceAccessibilityService extends AccessibilityService {
         return LocalDate.now(ZoneId.of("Asia/Seoul"));
     }
 
-    private boolean openMenuFromDatedCalendar(AccessibilityNodeInfo root) {
+    private boolean startDatedCalendar(AccessibilityNodeInfo root) {
         if (findVisibleContains(root, "경품 응모 현황/출석 캘린더") == null) return false;
+        calendarAttendanceChecks = 0;
+        calendarAttendanceSubmitted = false;
+        calendarReturningToTop = false;
+        calendarAttendanceConfirmed = false;
+        stage = STAGE_CALENDAR_MENU;
+        checkCalendarAttendance(root);
+        return true;
+    }
+
+    private void checkCalendarAttendance(AccessibilityNodeInfo root) {
         LocalDate today = attendanceDate();
         String date = today.getMonthValue() + "월 " + today.getDayOfMonth() + "일";
-        calendarAttendanceConfirmed = findVisibleExact(root, date + " 출석 완료") != null;
+        calendarAttendanceConfirmed |= findVisibleExact(root, date + " 출석 완료") != null;
+        if (calendarAttendanceSubmitted) {
+            AccessibilityNodeInfo close = findVisibleExact(root, "닫기");
+            if (close != null && calendarAttendanceChecks++ < 12) {
+                clickNodeOrCenter(close);
+                scheduleProcess(500L);
+                return;
+            }
+            if (!calendarAttendanceConfirmed && calendarAttendanceChecks++ < 12) {
+                scheduleProcess(400L);
+                return;
+            }
+        } else if (!calendarAttendanceConfirmed) {
+            AccessibilityNodeInfo todayCard = findVisibleExact(root, date + " 오늘");
+            Rect bounds = new Rect();
+            if (todayCard != null) todayCard.getBoundsInScreen(bounds);
+            if (bounds.height() >= getResources().getDisplayMetrics().heightPixels * 0.08f) {
+                calendarAttendanceSubmitted = true;
+                calendarAttendanceChecks = 0;
+                tapPixels(bounds.centerX(), bounds.centerY());
+                scheduleProcess(500L);
+                return;
+            }
+            if (calendarAttendanceChecks++ < 8) {
+                swipe(0.50f, 0.74f, 0.50f, 0.56f, 550L);
+                scheduleProcess(650L);
+                return;
+            }
+        }
+        calendarReturningToTop = true;
         calendarMenuChecks = 0;
-        stage = STAGE_CALENDAR_MENU;
-        handleCalendarMenu(root);
-        return true;
+        swipe(0.50f, 0.38f, 0.50f, 0.80f, 500L);
+        scheduleProcess(600L);
     }
 
     private void handleCalendarMenu(AccessibilityNodeInfo root) {
@@ -790,7 +832,9 @@ public class AttendanceAccessibilityService extends AccessibilityService {
             fail("출석판 오른쪽 아래 버튼을 눌렀지만 전체 메뉴 화면이 열리지 않았습니다.");
             return;
         }
-        if (calendarMenuChecks++ % 3 == 0) openCalendarMenu(root);
+        if (calendarMenuChecks++ % 3 == 0 && !tapNativeCalendarMenu(root)) {
+            swipe(0.50f, 0.38f, 0.50f, 0.80f, 500L);
+        }
         scheduleProcess(500L);
     }
 
